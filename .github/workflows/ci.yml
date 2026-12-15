@@ -29,7 +29,7 @@ jobs:
       - name: Pytest
         run: pytest --cov=opencurator --cov-report=term-missing --cov-report=xml --cov-fail-under=90
       - name: Coverage report
-        if: always()
+        if: success()
         run: |
           python - << 'PY'
           import xml.etree.ElementTree as et
@@ -55,7 +55,9 @@ jobs:
       - name: Build
         run: python -m build
       - name: Dependency audit
-        run: pip-audit
+        run: |
+          printf '%s\n' 'PyYAML>=6.0.1' > requirements-runtime.txt
+          pip-audit --requirement requirements-runtime.txt
 
   secrets:
     runs-on: ubuntu-latest

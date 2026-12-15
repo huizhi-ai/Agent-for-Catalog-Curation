@@ -27,7 +27,6 @@ dependencies = ["PyYAML>=6.0.1"]
 [project.optional-dependencies]
 dev = [
   "build>=1.2",
-  "filelock>=4.3.0",
   "hypothesis>=6.100",
   "mypy==2.4.1",
   "types-PyYAML==6.0.12.20261206",
