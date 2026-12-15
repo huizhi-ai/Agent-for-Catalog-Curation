@@ -12,6 +12,11 @@ _BUILTINS: dict[str, dict[str, str]] = {
     "opencurator.adapters": {
         "json": "opencurator.adapters.json_catalog:JsonCatalog",
         "csv": "opencurator.adapters.csv_catalog:CsvCatalog",
+        "http": "opencurator.adapters.http_catalog:HttpCatalog",
+    },
+    "opencurator.assets": {
+        "mock": "opencurator.assets.mock:MockAssetProvider",
+        "stock": "opencurator.assets.stock:StockPhotoProvider",
     },
     "opencurator.llm_providers": {
         "mock": "opencurator.llm.mock:MockProvider",

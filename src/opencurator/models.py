@@ -103,6 +103,16 @@ class Assessment:
 
 
 @dataclass
+class AssetConfig:
+    """Settings for an image provider. The API key itself is not stored."""
+
+    base_url: str = ""
+    api_key_env: str = ""
+    timeout_sec: float = 30.0
+    fixtures: dict[str, list[dict[str, str]]] = field(default_factory=dict)
+
+
+@dataclass
 class ProviderConfig:
     """Connection settings for an LLM provider. The key itself is not stored."""
 

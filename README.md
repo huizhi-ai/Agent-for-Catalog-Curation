@@ -2,10 +2,10 @@
 
 Draft catalog copy, have a person review it, write it back only if the target is still the snapshot you drafted from, then read it back.
 
-[![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
-[![Python](https://img.shields.io/badge/python-3.10%20%7C%203.11%20%7C%203.12-blue.svg)](https://www.python.org/)
-[![CI](https://img.shields.io/badge/CI-GitHub%20Actions-2088FF.svg)](.github/workflows/ci.yml)
-[![Coverage](https://img.shields.io/badge/coverage-85%25%2B-brightgreen.svg)](pyproject.toml)
+[![CI](https://github.com/huizhi-ai/OpenCurator/actions/workflows/ci.yml/badge.svg)](https://github.com/huizhi-ai/OpenCurator/actions/workflows/ci.yml)
+[![Python](https://img.shields.io/badge/python-3.10%20%7C%203.11%20%7C%203.12-blue)](https://www.python.org/downloads/)
+[![License](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
+[![PyPI](https://img.shields.io/pypi/v/opencurator)](https://pypi.org/project/opencurator/)
 
 OpenCurator is an open-source agent for product-catalog content curation. A model may propose edits. Deterministic rules decide what is allowed to ship. A person approves the diff. The write is skipped when the live record has moved, and a later readback checks that the target matches what was written.
 
@@ -89,13 +89,15 @@ flowchart TD
 ## Features
 
 - Source and target adapters, an LLM provider, a gate, and rule packs, registered with Python entry points
-- JSON and CSV file adapters, enough to run a catalog from disk
+- JSON, CSV, and a configurable HTTP catalog adapter (no default host; writes are not retried)
+- Image asset providers, including an offline mock, that keep license and attribution metadata
 - A mock LLM provider and fixture overrides for offline tests
 - An OpenAI-compatible chat provider for when you want a real model
 - A generic travel-ticket and attraction rule pack: evidence, cancellation conflicts, venue zones, and reseller-phrase cleanup
 - Human review with per-proposal fingerprints, field drops, and batch approval
 - SQLite review store for events, the register, and idempotency keys
-- Deterministic batch planning (`opencurator plan`) without starting workers
+- `opencurator plan --execute` runs a worker pool with a concurrency cap, a start rate, a checkpoint, and graceful stop
+- A stdio MCP server for plan, draft, proposal review, and a write tool that stays off until `write` is true
 - English CLI, English register text, and short Chinese messages via `--lang zh`
 
 ## Configuration
@@ -179,7 +181,7 @@ pytest
 pre-commit install
 ```
 
-Coverage fails under 85%. Tests do not use the network. `hypothesis` covers stale detection and idempotency keys.
+Coverage fails under 90%. Tests do not use the network. `hypothesis` covers stale detection and idempotency keys. `mkdocs build --strict` builds the docs.
 
 ## Roadmap
 

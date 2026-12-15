@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import argparse
 import json
+import signal
 import sys
+import threading
 from pathlib import Path
 
 from opencurator import __version__
@@ -14,10 +16,13 @@ from opencurator.demo import run_demo
 from opencurator.errors import ConfigError, OpenCuratorError
 from opencurator.ids import validate_id
 from opencurator.interfaces import SourceAdapter
+from opencurator.logging import LEVELS, configure_logging
+from opencurator.mcp.server import serve
 from opencurator.messages import text
 from opencurator.pipeline import RunContext, open_endpoints, run, summarize
 from opencurator.review import approve, approve_all
-from opencurator.store import ReviewStore, RunFiles
+from opencurator.store import ReviewStore, RunFiles, utc_now
+from opencurator.workers import WorkItem, flatten_plan, run_pool
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -25,6 +30,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = _parser()
     args = parser.parse_args(argv)
     try:
+        configure_logging(args.log_level)
         return int(args.handler(args))
     except (ConfigError, OpenCuratorError) as exc:
         print(f"error: {exc}", file=sys.stderr)
@@ -36,6 +42,12 @@ def _parser() -> argparse.ArgumentParser:
         prog="opencurator", description="Draft, review, and safely write catalog copy."
     )
     parser.add_argument("--version", action="version", version=f"opencurator {__version__}")
+    parser.add_argument(
+        "--log-level",
+        default="WARNING",
+        choices=LEVELS,
+        help="logging level for the opencurator logger",
+    )
     sub = parser.add_subparsers(dest="command", required=True)
 
     version = sub.add_parser("version", help="print the version")
@@ -95,11 +107,23 @@ def _parser() -> argparse.ArgumentParser:
     restore.add_argument("--allow-bulk", action="store_true")
     restore.set_defaults(handler=_cmd_restore)
 
-    plan = sub.add_parser("plan", help="split ids into deterministic batches and shards")
+    plan = sub.add_parser("plan", help="split ids into batches, or execute them in a pool")
+    _add_config(plan)
     _add_items(plan)
     plan.add_argument("--batch-size", type=int, default=20)
     plan.add_argument("--shards", type=int, default=2)
+    plan.add_argument("--execute", action="store_true", help="run the plan in a worker pool")
+    plan.add_argument("--concurrency", type=int, default=2)
+    plan.add_argument("--rate", type=float, default=10, help="maximum item starts per second")
+    plan.add_argument("--checkpoint", default="", help="JSON file of completed item ids")
+    plan.add_argument("--stages", default="prerun,draft,propose")
+    plan.add_argument("--run-id", default="plan")
+    plan.add_argument("--write", action="store_true")
+    plan.add_argument("--allow-bulk", action="store_true")
     plan.set_defaults(handler=_cmd_plan)
+
+    mcp = sub.add_parser("mcp", help="serve the stdio MCP server")
+    mcp.set_defaults(handler=_cmd_mcp)
     return parser
 
 
@@ -233,7 +257,84 @@ def _cmd_plan(args: argparse.Namespace) -> int:
     if not ids:
         raise ConfigError("plan requires --ids or --ids-file")
     planned = plan_batches(ids, args.batch_size, args.shards)
-    print(json.dumps({"batches": planned}, sort_keys=True))
+    if not args.execute:
+        print(json.dumps({"batches": planned}, sort_keys=True))
+        return 0
+    settings = load_settings(_config_path(args), args.sets)
+    if len(ids) > settings.max_items and not args.allow_bulk:
+        raise ConfigError(
+            f"Refusing to run {len(ids)} items; limit is {settings.max_items}. "
+            "Pass --allow-bulk to raise it."
+        )
+    source, target, llm, gate, store = open_endpoints(settings)
+    run_id = validate_id(args.run_id, "run id")
+    files = RunFiles(settings.workspace, run_id)
+    stages = [part.strip() for part in str(args.stages).split(",") if part.strip()]
+    files.save_run(
+        {
+            "created_at": utc_now(),
+            "item_ids": ids,
+            "run_id": run_id,
+            "stages": stages,
+            "write_enabled": bool(args.write),
+        }
+    )
+    stop = threading.Event()
+
+    def _stop(_signum: int, _frame: object) -> None:
+        stop.set()
+
+    previous = signal.getsignal(signal.SIGINT)
+    signal.signal(signal.SIGINT, _stop)
+    checkpoint = (
+        Path(args.checkpoint)
+        if args.checkpoint
+        else settings.workspace / f"{run_id}.checkpoint.json"
+    )
+
+    def work(item: WorkItem) -> None:
+        item_id = item.item_id
+        child = RunContext(
+            run_id=run_id,
+            settings=settings,
+            source=source,
+            target=target,
+            llm=llm,
+            gate=gate,
+            store=store,
+            files=files,
+            item_ids=[item_id],
+            write_enabled=bool(args.write),
+        )
+        run(child, stages, record_run=False)
+
+    try:
+        result = run_pool(
+            flatten_plan(planned),
+            work,
+            concurrency=args.concurrency,
+            rate_per_second=args.rate,
+            checkpoint_path=checkpoint,
+            stop=stop,
+        )
+    finally:
+        signal.signal(signal.SIGINT, previous)
+    print(
+        json.dumps(
+            {
+                "completed": result.completed,
+                "failed": result.failed,
+                "skipped": result.skipped,
+                "stopped": result.stopped,
+            },
+            sort_keys=True,
+        )
+    )
+    return 1 if result.failed else 0
+
+
+def _cmd_mcp(_args: argparse.Namespace) -> int:
+    serve()
     return 0
 
 

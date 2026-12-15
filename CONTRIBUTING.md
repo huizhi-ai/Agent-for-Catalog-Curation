@@ -38,4 +38,4 @@ Use the pull request template. Describe the behavior change and how you ran the 
 
 ## Conduct
 
-See [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md). Report conduct issues to conduct@example.com.
+See [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md). Report conduct issues to the maintainers through GitHub private vulnerability reporting, as described there.

@@ -13,6 +13,7 @@ from opencurator.config import AdapterSettings, Settings
 from opencurator.errors import ConfigError, ProviderError, public_error
 from opencurator.hashing import digest, idem_key
 from opencurator.interfaces import Gate, LLMProvider, SourceAdapter, TargetAdapter
+from opencurator.logging import get_logger
 from opencurator.models import ProviderConfig
 from opencurator.registry import load_symbol
 from opencurator.review import (
@@ -107,11 +108,34 @@ def _same_endpoint(settings: Settings) -> bool:
     return Path(left).expanduser().resolve() == Path(right).expanduser().resolve()
 
 
-def run(ctx: RunContext, stages: Sequence[str]) -> None:
+def run(ctx: RunContext, stages: Sequence[str], *, record_run: bool = True) -> None:
     """Run the named stages for every selected item."""
     unknown = [stage for stage in stages if stage not in STAGES]
     if unknown:
         raise ConfigError("Unknown stages: " + ", ".join(unknown))
+    get_logger("pipeline").info(
+        "run %s stages=%s items=%s write=%s",
+        ctx.run_id,
+        ",".join(stages),
+        len(ctx.item_ids),
+        ctx.write_enabled,
+    )
+    if record_run:
+        _save_run_file(ctx, stages)
+    handlers: dict[str, Callable[[RunContext], None]] = {
+        "prerun": run_prerun,
+        "draft": run_draft,
+        "propose": run_propose,
+        "write": run_write,
+        "readback": run_readback,
+        "restore": run_restore,
+        "register": run_register,
+    }
+    for stage in stages:
+        handlers[stage](ctx)
+
+
+def _save_run_file(ctx: RunContext, stages: Sequence[str]) -> None:
     ctx.files.save_run(
         {
             "created_at": utc_now(),
@@ -125,17 +149,6 @@ def run(ctx: RunContext, stages: Sequence[str]) -> None:
             "write_enabled": ctx.write_enabled,
         }
     )
-    handlers: dict[str, Callable[[RunContext], None]] = {
-        "prerun": run_prerun,
-        "draft": run_draft,
-        "propose": run_propose,
-        "write": run_write,
-        "readback": run_readback,
-        "restore": run_restore,
-        "register": run_register,
-    }
-    for stage in stages:
-        handlers[stage](ctx)
 
 
 def run_prerun(ctx: RunContext) -> None:
@@ -257,6 +270,40 @@ def _draft_one(ctx: RunContext, item_id: str) -> None:
             "changes": len(assessment.changes),
             "info": len(assessment.info),
         },
+    )
+    _attach_assets(ctx, item_id, snapshot)
+
+
+def _attach_assets(ctx: RunContext, item_id: str, snapshot: Mapping[str, Any]) -> None:
+    spec = ctx.settings.assets
+    if spec is None:
+        return
+    from opencurator.models import AssetConfig
+    from opencurator.registry import load_symbol
+
+    provider = load_symbol("opencurator.assets", spec.provider)(
+        AssetConfig(
+            api_key_env=spec.api_key_env,
+            base_url=spec.base_url,
+            fixtures=spec.fixtures,
+        )
+    )
+    query = as_text(snapshot.get(spec.query_field))
+    try:
+        found = provider.search(query, spec.limit)
+    except Exception as exc:
+        ctx.store.event(
+            ctx.run_id,
+            item_id,
+            "draft",
+            "asset_skipped",
+            {"error": public_error(exc)},
+        )
+        return
+    ctx.files.save(
+        item_id,
+        "assets",
+        {"assets": [item.to_dict() for item in found], "query": query},
     )
 
 

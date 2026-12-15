@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import copy
+import threading
 from collections.abc import Callable, Mapping, Sequence
 from typing import Any
 
@@ -24,6 +25,7 @@ class MappingCatalog:
         self.items = items
         self.faults = list(faults or [])
         self._saver = saver
+        self._lock = threading.Lock()
 
     def list_ids(self, scope: str | None = None) -> list[str]:
         """Return sorted ids. ``city:Name`` filters on the city field."""
@@ -48,6 +50,10 @@ class MappingCatalog:
 
     def patch(self, item_id: str, fields: Mapping[str, Any]) -> None:
         """Update fields in place. Used to simulate a concurrent edit."""
+        with self._lock:
+            self._patch(item_id, fields)
+
+    def _patch(self, item_id: str, fields: Mapping[str, Any]) -> None:
         row = self._require(item_id)
         for key, value in fields.items():
             if key == "item_id":
@@ -57,6 +63,10 @@ class MappingCatalog:
 
     def write(self, item_id: str, changes: Mapping[str, str], idem_key: str) -> WriteResult:
         """Apply ``changes`` once. A fault can raise before or after the update."""
+        with self._lock:
+            return self._write(item_id, changes, idem_key)
+
+    def _write(self, item_id: str, changes: Mapping[str, str], idem_key: str) -> WriteResult:
         self._fire("write", "before")
         row = self._require(item_id)
         for key, value in changes.items():
@@ -72,6 +82,10 @@ class MappingCatalog:
 
     def restore(self, item_id: str, baseline: Mapping[str, str]) -> WriteResult:
         """Put baseline values back."""
+        with self._lock:
+            return self._restore(item_id, baseline)
+
+    def _restore(self, item_id: str, baseline: Mapping[str, str]) -> WriteResult:
         self._fire("restore", "before")
         row = self._require(item_id)
         for key, value in baseline.items():

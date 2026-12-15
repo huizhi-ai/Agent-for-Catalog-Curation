@@ -2,10 +2,10 @@
 
 起草商品文案，交给人审核，只有在目标仍与草稿快照一致时才写回，然后再读回来核对。
 
-[![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
-[![Python](https://img.shields.io/badge/python-3.10%20%7C%203.11%20%7C%203.12-blue.svg)](https://www.python.org/)
-[![CI](https://img.shields.io/badge/CI-GitHub%20Actions-2088FF.svg)](.github/workflows/ci.yml)
-[![Coverage](https://img.shields.io/badge/coverage-85%25%2B-brightgreen.svg)](pyproject.toml)
+[![CI](https://github.com/huizhi-ai/OpenCurator/actions/workflows/ci.yml/badge.svg)](https://github.com/huizhi-ai/OpenCurator/actions/workflows/ci.yml)
+[![Python](https://img.shields.io/badge/python-3.10%20%7C%203.11%20%7C%203.12-blue)](https://www.python.org/downloads/)
+[![License](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
+[![PyPI](https://img.shields.io/pypi/v/opencurator)](https://pypi.org/project/opencurator/)
 
 OpenCurator 是一个开源的商品目录内容治理代理。模型可以提议修改。确定性规则决定哪些内容可以发布。人批准差异。如果线上记录已经变了，写入会被跳过。写完之后再读回，核对目标是否与写下的内容一致。
 
@@ -95,7 +95,10 @@ flowchart TD
 - 通用的景点票 / 游览票规则包：有据、退改冲突、场地分区、转售话术清理
 - 人工审核：每条提案一个指纹，可剔除字段，也可整批批准
 - SQLite 审核库：事件、登记池、幂等键
-- `opencurator plan` 只做确定性分批，不启动 worker
+- JSON、CSV，以及可配置的 HTTP 目录适配器（没有默认地址；写入不重试）
+- 图片素材提供方（含离线 mock），并保存许可证和署名
+- `opencurator plan --execute` 用工作池执行，带并发上限、启动速率、检查点和优雅停止
+- stdio MCP：计划、出稿、查看提案、批准；写入工具在 `write` 不为 true 时拒绝
 - 命令行帮助为英文；登记详情为英文；`--lang zh` 提供简短中文说明
 
 ## 配置
@@ -179,7 +182,7 @@ pytest
 pre-commit install
 ```
 
-覆盖率低于 85% 会失败。测试不访问网络。`hypothesis` 覆盖过期检测和幂等键。
+覆盖率低于 90% 会失败。测试不访问网络。`hypothesis` 覆盖过期检测和幂等键。`mkdocs build --strict` 会构建文档。
 
 ## 路线图
 

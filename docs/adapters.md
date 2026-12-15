@@ -45,6 +45,14 @@ Unknown keys are kept, so a field the pack does not draft still participates in 
 
 Same path option. The header must include `item_id`. Every value is text. A reload therefore sees strings even if you previously stored numbers in JSON.
 
+## http
+
+`base_url` is required. There is no default host. Credentials belong in the environment variable named by `auth_header_env`, sent as `auth_header_name` (default `Authorization`).
+
+`list_path` is paged with `page_param` and `page_size_param`. `next_key` must be a page number or empty. `field_map` renames remote keys to local names on read and back again on write.
+
+GET requests retry on HTTP 429 and 5xx, waiting `backoff_sec * 2^attempt`, up to `read_retries` extra attempts. PUT from `write` and `restore` is a single attempt.
+
 ## Providers
 
 LLM providers use `opencurator.llm_providers` and take a `ProviderConfig`.

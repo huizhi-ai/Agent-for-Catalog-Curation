@@ -21,6 +21,7 @@ __pycache__/
 htmlcov/
 dist/
 build/
+site/
 
 # Secrets and local env
 .env

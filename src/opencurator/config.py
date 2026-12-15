@@ -16,7 +16,17 @@ from opencurator.errors import ConfigError
 from opencurator.models import RulePack
 from opencurator.packs import load_yaml_text, pack_document, parse_pack
 
-_ROOTS = {"pack", "workspace", "limits", "review", "llm", "adapters", "language", "gates"}
+_ROOTS = {
+    "adapters",
+    "assets",
+    "gates",
+    "language",
+    "limits",
+    "llm",
+    "pack",
+    "review",
+    "workspace",
+}
 
 
 @dataclass
@@ -40,6 +50,18 @@ class LLMSettings:
 
 
 @dataclass
+class AssetSettings:
+    """Optional image search. Absent means the pipeline does not search."""
+
+    provider: str
+    query_field: str
+    limit: int
+    base_url: str
+    api_key_env: str
+    fixtures: dict[str, list[dict[str, str]]]
+
+
+@dataclass
 class Settings:
     """Resolved runtime settings and the validated rule pack."""
 
@@ -55,6 +77,7 @@ class Settings:
     gates: tuple[str, ...]
     pack: RulePack
     fixtures: dict[str, dict[str, str]] = field(default_factory=dict)
+    assets: AssetSettings | None = None
 
 
 def default_document() -> dict[str, Any]:
@@ -233,6 +256,53 @@ def materialize(
         gates=tuple(gates),
         pack=parse_pack(pack_data),
         fixtures=_fixtures(llm_map),
+        assets=_assets(document.get("assets")),
+    )
+
+
+def _assets(raw: Any) -> AssetSettings | None:
+    if raw is None:
+        return None
+    if not isinstance(raw, dict):
+        raise ConfigError("assets must be a mapping.")
+    row = cast(dict[str, Any], raw)
+    provider = row.get("provider", "mock")
+    query_field = row.get("query_field", "title")
+    limit = row.get("limit", 3)
+    base_url = row.get("base_url", "")
+    api_key_env = row.get("api_key_env", "")
+    fixtures = row.get("fixtures") or {}
+    if not isinstance(provider, str) or not provider.strip():
+        raise ConfigError("assets.provider must be a string.")
+    if not isinstance(query_field, str) or not query_field.strip():
+        raise ConfigError("assets.query_field must be a string.")
+    if not isinstance(limit, int) or isinstance(limit, bool) or limit < 1:
+        raise ConfigError("assets.limit must be an integer >= 1.")
+    if not isinstance(base_url, str) or not isinstance(api_key_env, str):
+        raise ConfigError("assets.base_url and assets.api_key_env must be strings.")
+    if provider == "stock" and not base_url.strip():
+        raise ConfigError(
+            "assets.base_url is required for the stock provider. There is no default host."
+        )
+    if not isinstance(fixtures, dict):
+        raise ConfigError("assets.fixtures must be a mapping.")
+    clean: dict[str, list[dict[str, str]]] = {}
+    for query, rows in fixtures.items():
+        if not isinstance(query, str) or not isinstance(rows, list):
+            raise ConfigError("assets.fixtures maps a query to a list of assets.")
+        parsed: list[dict[str, str]] = []
+        for item in rows:
+            if not isinstance(item, dict):
+                raise ConfigError("each asset fixture must be a mapping.")
+            parsed.append({str(key): str(value) for key, value in item.items()})
+        clean[query] = parsed
+    return AssetSettings(
+        provider=provider.strip(),
+        query_field=query_field.strip(),
+        limit=limit,
+        base_url=base_url.strip(),
+        api_key_env=api_key_env.strip(),
+        fixtures=clean,
     )
 
 

@@ -2,9 +2,9 @@
 
 ## Reporting
 
-Email security@example.com. Please include the version, the command you ran, and whether a write was attempted. Do not open a public issue for a suspected vulnerability.
+Use GitHub private vulnerability reporting. Open the Security tab of this repository and choose **Report a vulnerability**. Include the version, the command you ran, and whether a write was attempted. Do not open a public issue for a suspected vulnerability.
 
-This address is a placeholder. Maintainers should replace it with a mailbox they actually read before treating reports as a commitment.
+A maintainer has to enable private vulnerability reporting once in the repository settings. Until that switch is on, the Security tab will not accept a report.
 
 ## What we will do
 
