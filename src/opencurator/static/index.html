@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>OpenCurator — Review Studio</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <div class="shell">
+    <header class="topbar">
+      <div class="brand-group">
+        <div class="brand-badge">⚡</div>
+        <div>
+          <div class="brand-title">OpenCurator <span class="brand-sub" data-i18n="studio">Review Studio</span></div>
+          <div class="brand-meta" id="workspaceMeta">Local-first human review · v0.2.0</div>
+        </div>
+        <span class="safety-pill" id="safetyPill" data-i18n="safetyPill">🔒 Review-Only · Writes Disabled</span>
+      </div>
+
+      <div class="controls">
+        <select id="runSelect" class="control-select" aria-label="Select Run"></select>
+        <button id="refreshBtn" class="control-btn" type="button" data-i18n="refresh">Refresh</button>
+        <button id="copyWriteBtn" class="control-btn primary-outline" type="button" data-i18n="copyWrite">Copy --write CLI</button>
+        <button id="themeBtn" class="control-btn" type="button">Theme</button>
+        <button id="langBtn" class="control-btn" type="button">EN</button>
+      </div>
+    </header>
+
+    <section class="kpi-grid" id="kpiGrid">
+      <article class="kpi-card">
+        <div class="kpi-label" data-i18n="kpiProposals">Proposals</div>
+        <div class="kpi-value" id="kpiProposals">0</div>
+        <div class="kpi-hint" id="kpiRunMeta">—</div>
+      </article>
+      <article class="kpi-card">
+        <div class="kpi-label" data-i18n="kpiWaiting">Waiting Review</div>
+        <div class="kpi-value amber" id="kpiWaiting">0</div>
+        <div class="kpi-hint" data-i18n="kpiWaitingHint">Requires approval fingerprint</div>
+      </article>
+      <article class="kpi-card">
+        <div class="kpi-label" data-i18n="kpiApproved">Approved</div>
+        <div class="kpi-value emerald" id="kpiApproved">0</div>
+        <div class="kpi-hint" data-i18n="kpiApprovedHint">Ready for explicit --write</div>
+      </article>
+      <article class="kpi-card">
+        <div class="kpi-label" data-i18n="kpiBlocked">Gate Blocked</div>
+        <div class="kpi-value rose" id="kpiBlocked">0</div>
+        <div class="kpi-hint" id="kpiRegisterHint">—</div>
+      </article>
+      <article class="kpi-card">
+        <div class="kpi-label" data-i18n="kpiApplied">Applied Idempotency</div>
+        <div class="kpi-value blue" id="kpiApplied">0</div>
+        <div class="kpi-hint" data-i18n="kpiAppliedHint">SQLite deduplicated keys</div>
+      </article>
+    </section>
+
+    <main class="workbench">
+      <aside class="panel queue-panel">
+        <div class="panel-head">
+          <div class="panel-title" data-i18n="queueTitle">Review Queue</div>
+          <button id="approveAllBtn" class="mini-btn" type="button" data-i18n="approveAll">Approve All Waiting</button>
+        </div>
+
+        <div class="queue-tools">
+          <input id="searchInput" class="search-input" type="search" data-i18n-placeholder="searchPlaceholder" placeholder="Filter item_id, title, or city..." />
+          <div class="filter-pills" id="filterPills">
+            <button class="pill active" data-filter="all" type="button" data-i18n="filterAll">All</button>
+            <button class="pill" data-filter="waiting" type="button" data-i18n="filterWaiting">Waiting</button>
+            <button class="pill" data-filter="approved" type="button" data-i18n="filterApproved">Approved</button>
+            <button class="pill" data-filter="blocked" type="button" data-i18n="filterBlocked">Blocked</button>
+            <button class="pill" data-filter="rejected" type="button" data-i18n="filterRejected">Rejected</button>
+          </div>
+        </div>
+
+        <div id="queueList" class="queue-list"></div>
+      </aside>
+
+      <section class="panel inspector-panel" id="inspectorPanel">
+        <div id="inspectorEmpty" class="empty-state" data-i18n="selectPrompt">
+          Select an item on the left to inspect its diff, RuleGate findings, and approval token.
+        </div>
+        <div id="inspectorBody" class="inspector-body hidden"></div>
+      </section>
+    </main>
+
+    <section class="panel bottom-panel">
+      <div class="panel-head">
+        <div class="tab-bar">
+          <button class="tab-btn active" data-tab="register" type="button" data-i18n="tabRegister">Audit Register</button>
+          <button class="tab-btn" data-tab="events" type="button" data-i18n="tabEvents">Pipeline Events</button>
+        </div>
+        <div class="cli-banner">
+          <code id="writeCmdCode">opencurator run --run-id demo --stages write,readback,register --write</code>
+        </div>
+      </div>
+
+      <div id="registerTab" class="table-wrap"></div>
+      <div id="eventsTab" class="table-wrap hidden"></div>
+    </section>
+  </div>
+
+  <div id="toast" class="toast hidden"></div>
+  <script src="/static/app.js"></script>
+</body>
+</html>

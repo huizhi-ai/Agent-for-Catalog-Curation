@@ -4,14 +4,14 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "opencurator"
-version = "0.1.0"
+version = "0.2.0"
 description = "Draft catalog copy, review it with a person, then write it back only if the target is still the snapshot you drafted from."
 readme = "README.md"
 requires-python = ">=3.10"
 license = "Apache-2.0"
 license-files = ["LICENSE"]
 authors = [{name = "OpenCurator Contributors"}]
-keywords = ["catalog", "curation", "llm", "human-in-the-loop"]
+keywords = ["catalog", "curation", "llm", "human-in-the-loop", "mcp", "ai-agent"]
 classifiers = [
   "Development Status :: 4 - Beta",
   "Intended Audience :: Developers",
@@ -20,6 +20,8 @@ classifiers = [
   "Programming Language :: Python :: 3.10",
   "Programming Language :: Python :: 3.11",
   "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+  "Topic :: Utilities",
   "Typing :: Typed",
 ]
 dependencies = ["PyYAML>=6.0.1"]
@@ -72,7 +74,7 @@ travel_ticket = "opencurator.packs:travel_ticket_path"
 where = ["src"]
 
 [tool.setuptools.package-data]
-opencurator = ["*.yaml", "bundled/*", "py.typed"]
+opencurator = ["*.yaml", "bundled/*", "static/*", "py.typed"]
 
 [tool.ruff]
 target-version = "py310"

@@ -1,0 +1,20 @@
+{
+  "name": "opencurator",
+  "version": "0.2.0",
+  "description": "Safety-gated AI product catalog curation pipeline, local Review Studio UI, CLI, and stdio MCP server.",
+  "author": {
+    "name": "Huizhi AI",
+    "url": "https://github.com/huizhi-ai"
+  },
+  "homepage": "https://github.com/huizhi-ai/OpenCurator",
+  "repository": "https://github.com/huizhi-ai/OpenCurator",
+  "license": "Apache-2.0",
+  "keywords": [
+    "catalog",
+    "content-curation",
+    "human-in-the-loop",
+    "mcp",
+    "guardrails",
+    "llm"
+  ]
+}

@@ -1,28 +1,70 @@
-# OpenCurator
+<div align="center">
 
-Draft catalog copy, have a person review it, write it back only if the target is still the snapshot you drafted from, then read it back.
+# ⚡ OpenCurator
 
+**Safety-gated AI agent for product-catalog content curation: draft with an LLM, enforce deterministic YAML rules, approve word-level diffs in CLI/Web Review Studio/MCP, write only when the live snapshot is fresh, then verify via readback.**
+
+[![Huizhi AI](https://img.shields.io/badge/by-Huizhi%20AI-18181b?style=flat-square)](https://github.com/huizhi-ai)
 [![CI](https://github.com/huizhi-ai/OpenCurator/actions/workflows/ci.yml/badge.svg)](https://github.com/huizhi-ai/OpenCurator/actions/workflows/ci.yml)
-[![Python](https://img.shields.io/badge/python-3.10%20%7C%203.11%20%7C%203.12-blue)](https://www.python.org/downloads/)
-[![License](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
-[![PyPI](https://img.shields.io/pypi/v/opencurator)](https://pypi.org/project/opencurator/)
+[![Python 3.10+](https://img.shields.io/badge/python-%3E%3D3.10-3b82f6?style=flat-square&logo=python&logoColor=white)](https://www.python.org/)
+[![MCP Ready](https://img.shields.io/badge/MCP-tools%20%2B%20resources%20%2B%20prompts-8b5cf6?style=flat-square)](docs/mcp.md)
+[![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-52525b?style=flat-square)](LICENSE)
 
-OpenCurator is an open-source agent for product-catalog content curation. A model may propose edits. Deterministic rules decide what is allowed to ship. A person approves the diff. The write is skipped when the live record has moved, and a later readback checks that the target matches what was written.
+**English** · [简体中文 (README.zh-CN.md)](README.zh-CN.md) · [Documentation](docs/index.md)
 
-The default provider is a fake. The default catalog is fictional. `opencurator demo` runs the whole loop on your machine with no network and no API key.
+<br />
 
-中文说明：[README.zh-CN.md](README.zh-CN.md)
+[Quickstart](#quickstart) · [Review Studio](#review-studio--screenshots) · [Why OpenCurator?](#why-opencurator) · [Safety Model](#safety-model) · [MCP Server](#ai-native--mcp-server) · [Commands](#commands)
+
+<br />
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/review-studio-dark.png" />
+  <source media="(prefers-color-scheme: light)" srcset="docs/screenshots/review-studio-light.png" />
+  <img alt="OpenCurator Review Studio Workbench" src="docs/screenshots/review-studio-light.png" width="100%" />
+</picture>
+
+*Local Review Studio (`opencurator ui --demo`) showing word-level before/after diffs, deterministic RuleGate blocks (`refund_conflict`, `venue_mismatch`, `evidence_benefit`), SHA-256 approval tokens, and the Audit Register.*
+
+</div>
+
+---
+
+## Why `OpenCurator`?
+
+Catalog updates are high-stakes: hallucinated numbers, contradictory refund promises, or overwriting an operator's concurrent edit creates immediate liability. OpenCurator separates **model drafting** from **deterministic policy checks**, **human diff review**, and **transactional write safety**.
+
+| Capability | **OpenCurator** | Ad-hoc LLM Batch Scripts | Generic CMS Bulk Editors |
+|---|---|---|---|
+| **Write Guard** | **Off by default** (`--write` / `write=true` required) | Scripts often push directly | Immediate overwrite on save |
+| **Concurrent Edit Protection** | **Non-target drift check (`stale_snapshot`)** skips moved records | Overwrites operator edits silently | Last-write-wins |
+| **Network Failure Handling** | **Zero blind retry**: probes live state once (`write_uncertain` kept safe) | Retries risk duplicate/corrupt writes | Manual cleanup |
+| **Hallucination & Policy Gate** | **Deterministic YAML RulePack**: blocks invented numbers, benefits & conflicts | Prompt-only ("please don't lie") | Schema validation only |
+| **Human Approval Audit** | **Local Review Studio (`ui`) + SHA-256 fingerprint + SQLite register** | Log files at best | Minimal revision notes |
+| **AI-Native Interface** | **Built-in stdio MCP (`tools` + `resources` + `prompts`), `SKILL.md`, `llms.txt`** | Custom glue code | Usually none |
+
+---
 
 ## Quickstart
 
-Python 3.10 or newer.
+Requires **Python 3.10+**. The default provider is an offline mock and the bundled catalog (`Port Meridian`, `Amber Coast`) is completely fictional — `opencurator demo` and `opencurator ui --demo` run end-to-end with **no network and no API key**.
 
 ```bash
-pip install -e ".[dev]"
-opencurator demo
+# Install cleanly from GitHub
+pip install "git+https://github.com/huizhi-ai/OpenCurator.git"
+
+# Or run ephemerally with uvx
+uvx --from "git+https://github.com/huizhi-ai/OpenCurator.git" opencurator ui --demo
 ```
 
-You should see a line for each sample item, ten writes, one stale skip, and a second pass that records idempotent skips:
+Run the offline CLI demo or launch the interactive Review Studio:
+
+```bash
+opencurator demo          # 10 writes, 1 stale skip (at-1008), 10 idempotent skips
+opencurator ui --demo     # Opens Review Studio at http://127.0.0.1:8766 (review-only)
+```
+
+Expected CLI demo summary:
 
 ```text
 OpenCurator demo (demo)
@@ -34,20 +76,74 @@ stale: at-1008
 idempotent_skips: 10
 ```
 
-The demo copies the bundled catalog into `.opencurator/demo/`, drafts it, approves the proposals as the stand-in reviewer, changes one item's city after the snapshot, and then writes. That city change is the stale case: the write for that item is skipped and the original summary is left in place. Run artifacts, proposals, and `register/demo.csv` stay in the demo directory.
-
-The same flow, one command at a time:
+Or run step-by-step on your own starter workspace:
 
 ```bash
-opencurator run --run-id local --stages prerun,draft,propose
+opencurator init
+opencurator run --config opencurator.yaml --run-id local --stages prerun,draft,propose,register
+opencurator diff --run-id local --format text
 opencurator approve --run-id local --all
-opencurator run --run-id local --stages write,readback,register --write
+opencurator run --config opencurator.yaml --run-id local --stages write,readback,register --write
 opencurator status --run-id local
 ```
 
-Nothing is published unless the last command includes `--write`. A config file cannot turn writes on.
+Nothing is published unless the final write command includes `--write`. A configuration file alone cannot enable target writes.
 
-## How it works
+---
+
+## AI-Native & MCP Server
+
+Give any MCP-compatible coding agent ([`SKILL.md`](SKILL.md) + [`llms.txt`](llms.txt) + [`.mcp.json`](.mcp.json)) safe catalog curation tools:
+
+```text
+Install OpenCurator from https://github.com/huizhi-ai/OpenCurator (follow SKILL.md), connect `opencurator mcp`, run `opencurator demo`, and summarize any blocked RuleGate findings in the register.
+```
+
+Print copyable MCP setup commands (`Claude Code`, `Codex CLI`, `Cursor`, `Antigravity`):
+
+```bash
+opencurator mcp-config --json
+# Or install the skill directly:
+npx skills add huizhi-ai/OpenCurator
+```
+
+Built-in stdio MCP (`opencurator mcp`) supports both **newline-delimited JSON** and **`Content-Length` framing**:
+- **7 Tools**: `opencurator_plan`, `opencurator_draft`, `opencurator_status`, `opencurator_show_proposal`, `opencurator_approve` (supports `drop_fields` & `note`), `opencurator_write` (refused unless `write=true`), `opencurator_restore` (`write=true` required)
+- **2 Resources**: `opencurator://pack`, `opencurator://config`
+- **3 Prompts**: `curate-catalog`, `triage-blocked`, `review-diff`
+
+---
+
+## Review Studio & Screenshots
+
+`opencurator ui` runs a localhost-only Review Studio (`127.0.0.1`, hardened with `Host` and `Origin` checks). By design it exposes **no target write endpoint** — humans review word diffs, toggle `Drop field`, and sign proposals with SHA-256 `approval_token`, then copy the explicit `--write` CLI command to publish.
+
+<details>
+<summary><b>Preview Light, Dark &amp; Bilingual (中文) Review Studio screenshots</b></summary>
+<br />
+<table>
+  <tr>
+    <td width="50%" align="center">
+      <img alt="OpenCurator Review Studio Light" src="docs/screenshots/review-studio-light.png" width="100%" />
+      <br /><sub><b>Light Mode · Word Diff &amp; Audit Register</b></sub>
+    </td>
+    <td width="50%" align="center">
+      <img alt="OpenCurator Review Studio Dark" src="docs/screenshots/review-studio-dark.png" width="100%" />
+      <br /><sub><b>Dark Mode · RuleGate Venue Mismatch Block</b></sub>
+    </td>
+  </tr>
+  <tr>
+    <td colspan="2" align="center">
+      <img alt="OpenCurator Review Studio Simplified Chinese" src="docs/screenshots/review-studio-zh.png" width="82%" />
+      <br /><sub><b>Simplified Chinese UI (`?lang=zh`) · Bilingual Support</b></sub>
+    </td>
+  </tr>
+</table>
+</details>
+
+---
+
+## How It Works
 
 ```mermaid
 flowchart TD
@@ -55,10 +151,10 @@ flowchart TD
   prerun --> draft[draft]
   llm[LLM provider] --> draft
   pack[Rule pack] --> draft
-  draft --> review[Human review]
+  draft --> review[Human review: CLI / Web UI / MCP]
   review --> write[write]
   source --> write
-  write -->|stale, blocked, or not approved| register[Register]
+  write -->|stale, blocked, or not approved| register[Register CSV & SQLite]
   write --> target[Target adapter]
   target --> readback[readback]
   readback -->|mismatch| restore[restore]
@@ -67,108 +163,64 @@ flowchart TD
 
 | Stage | What it does |
 | --- | --- |
-| prerun | Saves a snapshot from the source adapter. |
-| draft | Asks the LLM provider for JSON and runs the rule pack. |
-| propose | Writes a proposal with the old value, the new value, and an approval fingerprint. |
-| write | Re-reads the live record. Skips the item when a non-target field changed. Skips fields already written. Calls the target once. |
-| readback | Compares the live record with the write. Restores this run's fields when something else moved. |
-| restore | Puts back values this run wrote, unless the live value is now a third value. |
-| register | Exports the review queue to CSV. |
+| `prerun` | Saves a snapshot from the source adapter. |
+| `draft` | Asks the LLM provider for JSON and runs the deterministic rule pack. |
+| `propose` | Writes a review proposal with old value, new value, blocked reasons, and SHA approval fingerprint. |
+| `write` | Re-reads live record; skips if non-target fields drifted (`stale_snapshot`); skips applied idempotency keys; calls target once. |
+| `readback` | Compares live record and readback echo against the write; restores this run's fields if unexpected drift occurred. |
+| `restore` | Restores values written by this run unless the live field is now a third value (`restore_conflict`). |
+| `register` | Exports open/info findings with actionable remediation suggestions to CSV. |
 
-## Safety model
+---
 
-- **Writes are off.** Pass `--write` or the target is not called.
-- **Review is on.** With `review.required: true` (the default), a write also needs an approved proposal whose field values still match the draft.
-- **Stale snapshot.** Before writing, the pipeline compares the live record with the snapshot and ignores the fields this draft wants to change. Any other difference is `stale_snapshot`. The write is skipped.
-- **No blind retry.** If the target raises, the pipeline reads the live record once. It records success only when every field already matches the draft. A third value is `write_uncertain` and is not overwritten.
-- **Idempotency.** A successful field write is stored as target + item + field + content hash. The same value is not sent again.
-- **Restore conflict.** Restore and readback recovery only touch a field whose live value is still the value this run wrote.
-- **Evidence gate.** Numbers, benefits, cancellation conditions, and venue zones come from the rule pack. A draft may not introduce a number or a benefit the source does not already support.
-- **Secrets stay in the environment.** The OpenAI-compatible provider reads the variable named by `llm.api_key_env`. There is no default host and no default key.
+## Safety Model
 
-## Features
+- **Writes are off**: Pass `--write` (CLI) or `write=true` (MCP) or the target adapter is never called. Review Studio UI never triggers target writes.
+- **Human fingerprint**: With `review.required: true` (default), writes require an approved proposal whose field hashes match the draft (`draft_changed` otherwise).
+- **Stale snapshot**: Compares live non-target fields against the draft snapshot; any drift skips the item (`stale_snapshot`).
+- **No blind retry**: On write exceptions, probes live state once. Only records success if every field equals the draft; third values are left untouched as `write_uncertain`.
+- **Idempotency**: Applied field writes are keyed by `target + item_id + field + content_hash` in SQLite.
+- **Evidence gate**: Numbers, benefits, cancellation markers, and venue zones are enforced deterministically by the rule pack (`src/opencurator/rules/engine.py`).
+- **Secrets stay in env**: API keys are read from `llm.api_key_env` / `auth_header_env`, never saved in workspace artifacts, and redacted in logged errors.
 
-- Source and target adapters, an LLM provider, a gate, and rule packs, registered with Python entry points
-- JSON, CSV, and a configurable HTTP catalog adapter (no default host; writes are not retried)
-- Image asset providers, including an offline mock, that keep license and attribution metadata
-- A mock LLM provider and fixture overrides for offline tests
-- An OpenAI-compatible chat provider for when you want a real model
-- A generic travel-ticket and attraction rule pack: evidence, cancellation conflicts, venue zones, and reseller-phrase cleanup
-- Human review with per-proposal fingerprints, field drops, and batch approval
-- SQLite review store for events, the register, and idempotency keys
-- `opencurator plan --execute` runs a worker pool with a concurrency cap, a start rate, a checkpoint, and graceful stop
-- A stdio MCP server for plan, draft, proposal review, and a write tool that stays off until `write` is true
-- English CLI, English register text, and short Chinese messages via `--lang zh`
+---
 
-## Configuration
+## Adapters, Providers & Packs
 
-Layers, from lowest to highest: packaged defaults, `--config` file, `OPENCURATOR_PACK` and `OPENCURATOR_WORKSPACE`, then repeatable `--set key=value` (the value is YAML). Keys prefixed with `pack.` patch the rule pack and mark its version `+local`.
-
-```yaml
-pack: travel_ticket
-workspace: .opencurator
-language: en
-limits:
-  max_items_per_run: 50
-review:
-  required: true
-llm:
-  provider: mock
-  model: ""
-  api_url: ""
-  api_key_env: OPENCURATOR_LLM_API_KEY
-  timeout_sec: 30
-  temperature: 0
-adapters:
-  target_name: sample
-  source:
-    name: json
-    options:
-      path: examples/attractions.json
-  target:
-    name: json
-    options:
-      path: examples/attractions.json
-gates:
-  - rules
-```
-
-`opencurator check` loads this, constructs the adapters and the provider, and counts items. It does not call the network.
-
-Paths are relative to the current working directory. The sample catalog is fictional: Port Meridian, Amber Coast, and the other names are not real places or suppliers.
-
-## Adapters and packs
-
-Built-in entry points:
+Built-in entry points (`pyproject.toml`):
 
 | Group | Names |
 | --- | --- |
-| `opencurator.adapters` | `json`, `csv` |
+| `opencurator.adapters` | `json`, `csv`, `http` |
+| `opencurator.assets` | `mock`, `stock` |
 | `opencurator.llm_providers` | `mock`, `openai` |
 | `opencurator.gates` | `rules` |
 | `opencurator.packs` | `travel_ticket` |
 
-A plugin package can add another name to the same group. The core only calls the protocols in `opencurator.interfaces`: `list_ids`, `fetch_snapshot`, `fetch_live`, `write`, `readback`, `restore`, and `complete`.
+External plugin packages can add entries to any group via Python entry points using the protocols in `opencurator.interfaces`. See [docs/adapters.md](docs/adapters.md), [docs/packs.md](docs/packs.md), and [docs/configuration.md](docs/configuration.md).
 
-`fetch_live` must see writes made by the target. When the source and target point at the same file, OpenCurator uses one adapter instance so the stale check and the write share state.
-
-The travel-ticket pack lives at `src/opencurator/bundled/travel_ticket.yaml`. Field lists, benefit phrases, cancellation wording, venue zones, prompts, and thresholds are all in that file. See [docs/packs.md](docs/packs.md) and [docs/adapters.md](docs/adapters.md).
-
-JSON scope filters: `city:NAME` and `id:a,b`. A run with more items than `limits.max_items_per_run` is refused unless you pass `--allow-bulk`.
+---
 
 ## Commands
 
 ```text
 opencurator check
+opencurator init [--dir DIR] [--force]
 opencurator demo [--workdir DIR] [--lang en|zh]
+opencurator ui [--run-id ID] [--port 8766] [--demo] [--lang en|zh] [--no-open]
+opencurator diff --run-id ID [--item ID] [--format text|md|json]
 opencurator run --run-id ID [--stages prerun,draft,propose,write,readback,register]
                 [--ids a,b] [--ids-file FILE] [--write] [--approve-token FINGERPRINT]
 opencurator approve --run-id ID (--all | --item ID --token FINGERPRINT)
-                    [--drop-fields a,b] [--reject]
+                    [--drop-fields a,b] [--reject] [--note TEXT]
 opencurator status --run-id ID
 opencurator restore --run-id ID --write
-opencurator plan --ids a,b,c --batch-size 20 --shards 2
+opencurator plan --ids a,b,c --batch-size 20 --shards 2 [--execute --concurrency 2 --rate 10]
+opencurator mcp
+opencurator mcp-config [--json]
 ```
+
+---
 
 ## Development
 
@@ -178,23 +230,16 @@ ruff check .
 ruff format --check .
 mypy
 pytest
+mkdocs build --strict
 pre-commit install
 ```
 
-Coverage fails under 90%. Tests do not use the network. `hypothesis` covers stale detection and idempotency keys. `mkdocs build --strict` builds the docs.
+CI enforces `>= 90%` line coverage across Python 3.10–3.13 on Linux plus cross-platform smoke checks on macOS & Windows, `hypothesis` property tests, `pip-audit`, `CodeQL`, and `gitleaks`. See [CONTRIBUTING.md](CONTRIBUTING.md) and [SECURITY.md](SECURITY.md).
 
-## Roadmap
+---
 
-- Worker processes for the batch plan (`opencurator plan` only splits ids today)
-- More catalog adapters behind the same protocols
-- Optional image and asset providers
-- A stdio MCP server for the read and propose tools
-- Published packages on PyPI once a release process is in place
+## Roadmap & License
 
-## License
+See [ROADMAP.md](ROADMAP.md) for planned adapter backends, signed releases, and documentation hosting.
 
-Apache-2.0. See [LICENSE](LICENSE) and [NOTICE](NOTICE).
-
-## Support
-
-This is a first public release. Issues and pull requests are welcome; a response is not guaranteed. Report security problems using [SECURITY.md](SECURITY.md).
+Licensed under [Apache-2.0](LICENSE) (see [NOTICE](NOTICE)).

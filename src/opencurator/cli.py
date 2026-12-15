@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import shutil
 import signal
 import sys
 import threading
@@ -19,9 +20,11 @@ from opencurator.interfaces import SourceAdapter
 from opencurator.logging import LEVELS, configure_logging
 from opencurator.mcp.server import serve
 from opencurator.messages import text
+from opencurator.packs import bundled_text
 from opencurator.pipeline import RunContext, open_endpoints, run, summarize
-from opencurator.review import approve, approve_all
+from opencurator.review import approve, approve_all, format_run_diff
 from opencurator.store import ReviewStore, RunFiles, utc_now
+from opencurator.ui import launch_review_ui
 from opencurator.workers import WorkItem, flatten_plan, run_pool
 
 
@@ -124,6 +127,37 @@ def _parser() -> argparse.ArgumentParser:
 
     mcp = sub.add_parser("mcp", help="serve the stdio MCP server")
     mcp.set_defaults(handler=_cmd_mcp)
+
+    diff = sub.add_parser("diff", help="display before/after proposal diffs and register rows")
+    _add_config(diff)
+    diff.add_argument("--run-id", required=True)
+    diff.add_argument("--item", default=None, help="show a single item id")
+    diff.add_argument("--format", choices=("text", "md", "json"), default="text")
+    diff.set_defaults(handler=_cmd_diff)
+
+    init_parser = sub.add_parser("init", help="scaffold a starter opencurator.yaml and catalog")
+    init_parser.add_argument("--dir", default=".", help="target directory (default: .)")
+    init_parser.add_argument(
+        "--force", action="store_true", help="overwrite existing starter files"
+    )
+    init_parser.set_defaults(handler=_cmd_init)
+
+    mcp_cfg = sub.add_parser("mcp-config", help="print MCP client setup snippets")
+    mcp_cfg.add_argument("--json", action="store_true")
+    mcp_cfg.set_defaults(handler=_cmd_mcp_config)
+
+    ui_parser = sub.add_parser("ui", help="launch the localhost review-only web UI")
+    _add_config(ui_parser)
+    ui_parser.add_argument("--run-id", default="", help="initial run id to display")
+    ui_parser.add_argument(
+        "--host", default="127.0.0.1", help="loopback address (default: 127.0.0.1)"
+    )
+    ui_parser.add_argument("--port", type=int, default=8766)
+    ui_parser.add_argument("--demo", action="store_true", help="run offline demo and preview it")
+    ui_parser.add_argument("--workdir", default=".opencurator/demo")
+    ui_parser.add_argument("--lang", choices=("en", "zh"), default="en")
+    ui_parser.add_argument("--no-open", action="store_true", help="do not auto-open browser")
+    ui_parser.set_defaults(handler=_cmd_ui)
     return parser
 
 
@@ -336,6 +370,148 @@ def _cmd_plan(args: argparse.Namespace) -> int:
 def _cmd_mcp(_args: argparse.Namespace) -> int:
     serve()
     return 0
+
+
+def _cmd_diff(args: argparse.Namespace) -> int:
+    settings = load_settings(_config_path(args), args.sets)
+    run_id = validate_id(args.run_id, "run id")
+    item_id = validate_id(args.item, "item id") if args.item else None
+    files = RunFiles(settings.workspace, run_id)
+    store = ReviewStore(settings.workspace / "state.sqlite")
+    print(format_run_diff(files, store, item_id=item_id, fmt=str(args.format)))
+    return 0
+
+
+def _cmd_init(args: argparse.Namespace) -> int:
+    root = Path(args.dir).expanduser().resolve()
+    root.mkdir(parents=True, exist_ok=True)
+    catalog_path = root / "catalog.json"
+    config_path = root / "opencurator.yaml"
+    if not args.force and (catalog_path.exists() or config_path.exists()):
+        raise ConfigError(
+            "Starter files already exist. Pass --force to overwrite "
+            "opencurator.yaml and catalog.json."
+        )
+    catalog_path.write_text(bundled_text("attractions.json"), encoding="utf-8")
+    config_path.write_text(
+        "\n".join(
+            [
+                "pack: travel_ticket",
+                "workspace: .opencurator",
+                "language: en",
+                "limits:",
+                "  max_items_per_run: 50",
+                "review:",
+                "  required: true",
+                "llm:",
+                "  provider: mock",
+                '  model: ""',
+                '  api_url: ""',
+                "  api_key_env: OPENCURATOR_LLM_API_KEY",
+                "adapters:",
+                "  target_name: local",
+                "  source:",
+                "    name: json",
+                "    options:",
+                "      path: catalog.json",
+                "  target:",
+                "    name: json",
+                "    options:",
+                "      path: catalog.json",
+                "gates:",
+                "  - rules",
+                "",
+            ]
+        ),
+        encoding="utf-8",
+    )
+    print(
+        json.dumps(
+            {
+                "catalog": str(catalog_path),
+                "config": str(config_path),
+                "next": (
+                    f"opencurator run --config {config_path} --run-id local-1 "
+                    "--stages prerun,draft,propose"
+                ),
+            },
+            sort_keys=True,
+        )
+    )
+    return 0
+
+
+def _mcp_command_spec() -> tuple[str, list[str]]:
+    exe = shutil.which("opencurator")
+    if exe:
+        return exe, ["mcp"]
+    return sys.executable, ["-m", "opencurator", "mcp"]
+
+
+def _cmd_mcp_config(args: argparse.Namespace) -> int:
+    command, cmd_args = _mcp_command_spec()
+    payload = {
+        "claude_code": f"claude mcp add opencurator -- {command} {' '.join(cmd_args)}",
+        "codex_cli": f"codex mcp add opencurator -- {command} {' '.join(cmd_args)}",
+        "mcpServers": {
+            "opencurator": {
+                "command": command,
+                "args": cmd_args,
+            }
+        },
+    }
+    if args.json:
+        print(json.dumps(payload, indent=2, sort_keys=True))
+    else:
+        print(f"Claude Code: {payload['claude_code']}")
+        print(f"Codex CLI:   {payload['codex_cli']}")
+        print("JSON snippet (Cursor / Claude Desktop / Antigravity):")
+        print(json.dumps({"mcpServers": payload["mcpServers"]}, indent=2))
+    return 0
+
+
+def _cmd_ui(args: argparse.Namespace) -> int:
+    cfg_path = _config_path(args)
+    if args.demo:
+        workdir = Path(args.workdir)
+        result = run_demo(workdir, language=args.lang, run_id="demo")
+        workspace = result.workdir
+        pending_cat = workspace / "pending_catalog.json"
+        pending_cat.write_text(bundled_text("attractions.json"), encoding="utf-8")
+        pending_cfg = load_settings(
+            workspace / "demo.yaml",
+            [
+                f"adapters.source.options.path={pending_cat.as_posix()}",
+                f"adapters.target.options.path={pending_cat.as_posix()}",
+            ],
+        )
+        src, tgt, llm, gate, store = open_endpoints(pending_cfg)
+        ctx = RunContext(
+            run_id="review-queue",
+            settings=pending_cfg,
+            source=src,
+            target=tgt,
+            llm=llm,
+            gate=gate,
+            store=store,
+            files=RunFiles(workspace, "review-queue"),
+            item_ids=src.list_ids(None),
+            write_enabled=False,
+        )
+        run(ctx, ["prerun", "draft", "propose", "register"])
+        default_run = args.run_id or "review-queue"
+    else:
+        settings = load_settings(cfg_path, args.sets)
+        workspace = settings.workspace
+        default_run = args.run_id
+    return launch_review_ui(
+        workspace,
+        host=str(args.host),
+        port=int(args.port),
+        default_run_id=default_run,
+        config_path=cfg_path,
+        open_browser=not args.no_open,
+    )
 
 
 def _context(

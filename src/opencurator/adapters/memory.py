@@ -29,24 +29,29 @@ class MappingCatalog:
 
     def list_ids(self, scope: str | None = None) -> list[str]:
         """Return sorted ids. ``city:Name`` filters on the city field."""
-        ids = sorted(self.items)
-        if scope is None or scope == "":
-            return ids
-        if scope.startswith("city:"):
-            city = scope.split(":", 1)[1]
-            return [item_id for item_id in ids if str(self.items[item_id].get("city", "")) == city]
-        if scope.startswith("id:"):
-            wanted = {part for part in scope.split(":", 1)[1].split(",") if part}
-            return [item_id for item_id in ids if item_id in wanted]
-        raise AdapterError(f"Unsupported scope: {scope}")
+        with self._lock:
+            ids = sorted(self.items)
+            if scope is None or scope == "":
+                return ids
+            if scope.startswith("city:"):
+                city = scope.split(":", 1)[1]
+                return [
+                    item_id for item_id in ids if str(self.items[item_id].get("city", "")) == city
+                ]
+            if scope.startswith("id:"):
+                wanted = {part for part in scope.split(":", 1)[1].split(",") if part}
+                return [item_id for item_id in ids if item_id in wanted]
+            raise AdapterError(f"Unsupported scope: {scope}")
 
     def fetch_snapshot(self, item_id: str) -> dict[str, Any]:
         """Return a detached copy of the stored item."""
-        return copy.deepcopy(self._require(item_id))
+        with self._lock:
+            return copy.deepcopy(self._require(item_id))
 
     def fetch_live(self, item_id: str) -> dict[str, Any]:
         """Return a detached copy of the item as it is now."""
-        return copy.deepcopy(self._require(item_id))
+        with self._lock:
+            return copy.deepcopy(self._require(item_id))
 
     def patch(self, item_id: str, fields: Mapping[str, Any]) -> None:
         """Update fields in place. Used to simulate a concurrent edit."""

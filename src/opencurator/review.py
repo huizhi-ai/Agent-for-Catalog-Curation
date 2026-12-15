@@ -7,7 +7,7 @@ from typing import Any
 
 from opencurator.errors import ReviewError
 from opencurator.hashing import approval_token
-from opencurator.store import RunFiles, utc_now
+from opencurator.store import ReviewStore, RunFiles, utc_now
 from opencurator.textutil import as_text
 
 WAITING = "WAITING_FOR_HUMAN"
@@ -139,3 +139,118 @@ def publication_changes(
     if sorted(draft_changes.items()) != sorted(allowed.items()):
         return "draft_changed", {}
     return "ok", allowed
+
+
+def proposal_summary(proposal: Mapping[str, Any]) -> dict[str, Any]:
+    """Return a compact review summary for one proposal."""
+    raw_changes = proposal.get("changes")
+    changes = list(raw_changes) if isinstance(raw_changes, list) else []
+    raw_blocked = proposal.get("blocked")
+    blocked = list(raw_blocked) if isinstance(raw_blocked, list) else []
+    raw_info = proposal.get("info")
+    info = list(raw_info) if isinstance(raw_info, list) else []
+    raw_dropped = proposal.get("dropped_fields")
+    dropped = [str(field) for field in raw_dropped] if isinstance(raw_dropped, list) else []
+    return {
+        "approval_token": str(proposal.get("approval_token") or ""),
+        "approved_at": str(proposal.get("approved_at") or ""),
+        "approved_by": str(proposal.get("approved_by") or ""),
+        "blocked": blocked,
+        "changes": changes,
+        "dropped_fields": dropped,
+        "info": info,
+        "item_id": str(proposal.get("item_id") or ""),
+        "note": str(proposal.get("note") or ""),
+        "status": str(proposal.get("status") or WAITING),
+    }
+
+
+def format_run_diff(
+    files: RunFiles,
+    store: ReviewStore,
+    *,
+    item_id: str | None = None,
+    fmt: str = "text",
+) -> str:
+    """Format proposals and open register items as text, Markdown, or JSON."""
+    import json
+
+    proposals: list[dict[str, Any]] = []
+    if item_id is not None:
+        loaded = files.load_proposal(item_id)
+        if loaded is not None:
+            proposals.append(proposal_summary(loaded))
+    else:
+        proposals = [proposal_summary(item) for item in files.proposals()]
+
+    rows = store.registrations(files.run_id)
+    if item_id is not None:
+        rows = [row for row in rows if row.get("item_id") == item_id]
+
+    if fmt == "json":
+        return json.dumps(
+            {"proposals": proposals, "register": rows, "run_id": files.run_id},
+            ensure_ascii=False,
+            indent=2,
+            sort_keys=True,
+        )
+
+    if fmt == "md":
+        lines = [f"# OpenCurator Diff (`{files.run_id}`)", ""]
+        if not proposals and not rows:
+            lines.append("No proposals or register findings recorded.")
+            return "\n".join(lines)
+        for prop in proposals:
+            lines.append(
+                f"## `{prop['item_id']}` — **{prop['status']}** (`token: {prop['approval_token']}`)"
+            )
+            for change in prop["changes"]:
+                field = str(change.get("field") or "")
+                old_val = str(change.get("old") or "").replace("\n", " ")
+                new_val = str(change.get("new") or "").replace("\n", " ")
+                status_tag = " *(dropped)*" if field in prop["dropped_fields"] else ""
+                lines.append(f"- **`{field}`**{status_tag}")
+                lines.append(f"  - `-` {old_val}")
+                lines.append(f"  - `+` {new_val}")
+            for blocked in prop["blocked"]:
+                lines.append(
+                    f"- Blocked `{blocked.get('field')}` [`{blocked.get('code')}`]: "
+                    f"{blocked.get('reason')}"
+                )
+            lines.append("")
+        if rows:
+            lines.append("## Register")
+            for row in rows:
+                lines.append(
+                    f"- `{row['item_id']}.{row['field']}` [{row['reason_code']}] "
+                    f"({row['status']}): {row['reason']}"
+                )
+        return "\n".join(lines).rstrip()
+
+    lines = [f"OpenCurator diff (run: {files.run_id})"]
+    if not proposals and not rows:
+        lines.append("No proposals or register findings recorded.")
+        return "\n".join(lines)
+    for prop in proposals:
+        lines.append("")
+        lines.append(f"[{prop['status']}] {prop['item_id']} (token={prop['approval_token']})")
+        for change in prop["changes"]:
+            field = str(change.get("field") or "")
+            tag = " [dropped]" if field in prop["dropped_fields"] else ""
+            lines.append(f"  * {field}{tag}")
+            lines.append(f"    - {change.get('old', '')}")
+            lines.append(f"    + {change.get('new', '')}")
+        for blocked in prop["blocked"]:
+            lines.append(
+                f"  ! blocked {blocked.get('field')} [{blocked.get('code')}]: "
+                f"{blocked.get('reason')}"
+            )
+    if rows:
+        lines.append("")
+        lines.append("Register:")
+        for row in rows:
+            lines.append(
+                f"  [{row['status']}] {row['item_id']}.{row['field']} "
+                f"{row['reason_code']}: {row['reason']}"
+            )
+    return "\n".join(lines)

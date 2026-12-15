@@ -2,7 +2,23 @@ name: CI
 
 on:
   push:
+    branches: ["main"]
+    paths-ignore:
+      - "docs/screenshots/**"
+      - "LICENSE"
+      - ".github/ISSUE_TEMPLATE/**"
+      - ".github/pull_request_template.md"
   pull_request:
+    branches: ["main"]
+    paths-ignore:
+      - "docs/screenshots/**"
+      - "LICENSE"
+      - ".github/ISSUE_TEMPLATE/**"
+      - ".github/pull_request_template.md"
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   test:
@@ -10,10 +26,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        python-version: ["3.10", "3.11", "3.12"]
+        python-version: ["3.10", "3.11", "3.12", "3.13"]
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: "${{ matrix.python-version }}"
       - name: Install
@@ -52,12 +68,40 @@ jobs:
       - name: Docs
         if: matrix.python-version == '3.12'
         run: mkdocs build --strict
-      - name: Build
-        run: python -m build
+      - name: Build & verify wheel contents
+        run: |
+          python -m build
+          python - << 'PY'
+          import glob, zipfile
+          whl = sorted(glob.glob("dist/*.whl"))[-1]
+          with zipfile.ZipFile(whl) as zf:
+              names = set(zf.namelist())
+          for req in ("opencurator/static/index.html", "opencurator/static/app.js", "opencurator/bundled/travel_ticket.yaml"):
+              assert req in names, f"Missing {req} from wheel"
+          PY
       - name: Dependency audit
         run: |
           printf '%s\n' 'PyYAML>=6.0.1' > requirements-runtime.txt
           pip-audit --requirement requirements-runtime.txt
+
+  cross-platform:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Install & test
+        run: |
+          python -m pip install -U pip "setuptools>=84.1.0"
+          python -m pip install -e ".[dev]"
+          pytest --no-cov
+          opencurator version
+          opencurator demo --workdir .opencurator-ci-demo
 
   secrets:
     runs-on: ubuntu-latest

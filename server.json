@@ -1,0 +1,21 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-10-17/server.schema.json",
+  "name": "io.github.huizhi-ai/opencurator",
+  "title": "OpenCurator",
+  "description": "Safety-gated AI catalog content curation agent with deterministic rules, human diff review, stale-snapshot checks, and readback verification.",
+  "repository": {
+    "url": "https://github.com/huizhi-ai/OpenCurator",
+    "source": "github"
+  },
+  "version": "0.2.0",
+  "packages": [
+    {
+      "registryType": "pypi",
+      "identifier": "opencurator",
+      "version": "0.2.0",
+      "transport": {
+        "type": "stdio"
+      }
+    }
+  ]
+}

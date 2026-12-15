@@ -306,9 +306,90 @@ def test_mcp_review_flow_and_write_gate(tmp_path: Path) -> None:
     assert assets["assets"][0]["license_name"] == "CC0-1.0"
     init = handle({"id": 7, "method": "initialize"})
     assert init is not None and init["result"]["serverInfo"]["name"] == "opencurator"
+    assert "resources" in init["result"]["capabilities"]
+    assert "prompts" in init["result"]["capabilities"]
     listed = handle({"id": 8, "method": "tools/list"})
-    assert listed is not None and len(listed["result"]["tools"]) == 5
+    assert listed is not None and len(listed["result"]["tools"]) == 7
+    status = handle(
+        {
+            "id": 9,
+            "method": "tools/call",
+            "params": {
+                "name": "opencurator_status",
+                "arguments": {"run_id": "mcp1", "config": str(config)},
+            },
+        }
+    )
+    assert status is not None and "proposals" in status["result"]["content"][0]["text"]
+    refused_restore = handle(
+        {
+            "id": 10,
+            "method": "tools/call",
+            "params": {
+                "name": "opencurator_restore",
+                "arguments": {"run_id": "mcp1", "ids": ["at-1"], "config": str(config)},
+            },
+        }
+    )
+    assert refused_restore is not None and "write=true" in refused_restore["error"]["message"]
+    restored = handle(
+        {
+            "id": 11,
+            "method": "tools/call",
+            "params": {
+                "name": "opencurator_restore",
+                "arguments": {
+                    "run_id": "mcp1",
+                    "ids": ["at-1"],
+                    "write": True,
+                    "config": str(config),
+                },
+            },
+        }
+    )
+    assert restored is not None and "error" not in restored
+    res_list = handle({"id": 12, "method": "resources/list"})
+    assert res_list is not None and len(res_list["result"]["resources"]) == 2
+    res_pack = handle(
+        {"id": 13, "method": "resources/read", "params": {"uri": "opencurator://pack"}}
+    )
+    assert res_pack is not None and "travel_ticket" in res_pack["result"]["contents"][0]["text"]
+    res_cfg = handle(
+        {"id": 14, "method": "resources/read", "params": {"uri": "opencurator://config"}}
+    )
+    assert res_cfg is not None and "workspace" in res_cfg["result"]["contents"][0]["text"]
+    prompts = handle({"id": 15, "method": "prompts/list"})
+    assert prompts is not None and len(prompts["result"]["prompts"]) == 3
+    for prompt_name in ("curate-catalog", "triage-blocked", "review-diff"):
+        prompt_get = handle(
+            {
+                "id": 16,
+                "method": "prompts/get",
+                "params": {"name": prompt_name, "arguments": {"run_id": "mcp1"}},
+            }
+        )
+        assert prompt_get is not None and "messages" in prompt_get["result"]
+    bad_prompt = handle({"id": 17, "method": "prompts/get", "params": {"name": "unknown-prompt"}})
+    assert bad_prompt is not None and "Unknown prompt" in bad_prompt["error"]["message"]
+    bad_res = handle(
+        {"id": 18, "method": "resources/read", "params": {"uri": "opencurator://nope"}}
+    )
+    assert bad_res is not None and "Unknown resource" in bad_res["error"]["message"]
     assert handle({"method": "notifications/initialized"}) is None
+
+    from io import StringIO
+
+    msg = json.dumps({"jsonrpc": "2.0", "id": 19, "method": "ping"})
+    framed_in = StringIO(f"Content-Length: {len(msg.encode('utf-8'))}\r\n\r\n{msg}")
+    framed_out = StringIO()
+    serve(framed_in, framed_out)
+    assert "Content-Length:" in framed_out.getvalue()
+    assert '"result": {}' in framed_out.getvalue()
+
+    bad_len_in = StringIO("Content-Length: nope\r\n\r\n{}")
+    bad_len_out = StringIO()
+    serve(bad_len_in, bad_len_out)
+    assert "Invalid Content-Length" in bad_len_out.getvalue()
 
 
 def test_mcp_stdio_and_plan_execute(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:

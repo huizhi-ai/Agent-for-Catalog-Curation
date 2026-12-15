@@ -1,0 +1,28 @@
+# OpenCurator (by Huizhi AI)
+
+> Open-source AI agent for product-catalog content curation: draft with an LLM, gate edits with deterministic YAML rules, approve diffs in CLI/MCP/Review Studio, write back only if the live record matches the snapshot, and verify via readback.
+
+- Language/Runtime: Python `>= 3.10` (`PyYAML` runtime dependency only)
+- License: Apache-2.0
+- Organization: https://github.com/huizhi-ai
+- Repository: https://github.com/huizhi-ai/OpenCurator
+- Agent Skill Instructions: https://raw.githubusercontent.com/huizhi-ai/OpenCurator/main/SKILL.md
+
+## Quick Commands
+
+- Install from GitHub: `pip install "git+https://github.com/huizhi-ai/OpenCurator.git"`
+- Offline demo (no network or API key): `opencurator demo`
+- Local Review Studio web UI (`http://127.0.0.1:8766`, review-only): `opencurator ui --demo`
+- Scaffold starter workspace: `opencurator init`
+- Print MCP client snippets: `opencurator mcp-config --json`
+- Run stdio MCP server (7 tools, 2 resources, 3 prompts; newline + Content-Length framing): `opencurator mcp`
+- Inspect proposal diffs in terminal/Markdown/JSON: `opencurator diff --run-id <id> --format md`
+
+## Architecture & Modules
+
+- [SKILL.md](https://raw.githubusercontent.com/huizhi-ai/OpenCurator/main/SKILL.md): Agent operational guide and MCP cheat sheet.
+- [src/opencurator/pipeline.py](https://raw.githubusercontent.com/huizhi-ai/OpenCurator/main/src/opencurator/pipeline.py): 7-stage pipeline (`prerun`, `draft`, `propose`, `write`, `readback`, `restore`, `register`) with fail-closed writes.
+- [src/opencurator/rules/engine.py](https://raw.githubusercontent.com/huizhi-ai/OpenCurator/main/src/opencurator/rules/engine.py): Deterministic `RuleGate` checks (`evidence_number`, `evidence_benefit`, `refund_conflict`, `venue_mismatch`, `reseller_claim`).
+- [src/opencurator/mcp/server.py](https://raw.githubusercontent.com/huizhi-ai/OpenCurator/main/src/opencurator/mcp/server.py): Stdio MCP server exposing `opencurator_plan`, `opencurator_draft`, `opencurator_show_proposal`, `opencurator_status`, `opencurator_approve`, `opencurator_write`, `opencurator_restore`.
+- [src/opencurator/ui.py](https://raw.githubusercontent.com/huizhi-ai/OpenCurator/main/src/opencurator/ui.py): Loopback-only (`Host` + `Origin` guarded) Review Studio web server (`opencurator ui`).
+- [src/opencurator/store.py](https://raw.githubusercontent.com/huizhi-ai/OpenCurator/main/src/opencurator/store.py): SQLite idempotency keys, events, and audit register CSV exporter.

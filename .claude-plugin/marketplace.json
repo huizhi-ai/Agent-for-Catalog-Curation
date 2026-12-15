@@ -1,0 +1,14 @@
+{
+  "name": "huizhi-ai-opencurator",
+  "owner": {
+    "name": "Huizhi AI",
+    "url": "https://github.com/huizhi-ai"
+  },
+  "plugins": [
+    {
+      "name": "opencurator",
+      "source": "./",
+      "description": "Safety-gated AI product catalog content curation CLI, Review Studio UI, SKILL.md, and stdio MCP server."
+    }
+  ]
+}
