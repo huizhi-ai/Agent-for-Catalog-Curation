@@ -1,0 +1,73 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.10", "3.11", "3.12"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "${{ matrix.python-version }}"
+      - name: Install
+        run: |
+          python -m pip install -U pip "setuptools>=84.1.0"
+          python -m pip install -e ".[dev]"
+      - name: Ruff
+        run: |
+          ruff check .
+          ruff format --check .
+      - name: Mypy
+        run: mypy
+      - name: Pytest
+        run: pytest --cov=opencurator --cov-report=term-missing --cov-report=xml --cov-fail-under=90
+      - name: Coverage report
+        if: success()
+        run: |
+          python - << 'PY'
+          import xml.etree.ElementTree as et
+          from pathlib import Path
+          path = Path("coverage.xml")
+          if not path.is_file():
+              raise SystemExit("coverage.xml was not written")
+          rate = float(et.parse(path).getroot().get("line-rate") or 0)
+          print(f"line coverage {rate:.2%}")
+          summary = Path("coverage-summary.md")
+          summary.write_text(f"### Coverage ({rate:.2%})\n\nPython line coverage for this job.\n")
+          PY
+          cat coverage-summary.md >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload coverage
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: "coverage-py${{ matrix.python-version }}"
+          path: coverage.xml
+      - name: Docs
+        if: matrix.python-version == '3.12'
+        run: mkdocs build --strict
+      - name: Build
+        run: python -m build
+      - name: Dependency audit
+        run: |
+          printf '%s\n' 'PyYAML>=6.0.1' > requirements-runtime.txt
+          pip-audit --requirement requirements-runtime.txt
+
+  secrets:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Gitleaks
+        run: |
+          curl -sSL -o /tmp/gitleaks.tar.gz \
+            https://github.com/gitleaks/gitleaks/releases/download/v8.24.2/gitleaks_8.24.2_linux_x64.tar.gz
+          tar -xzf /tmp/gitleaks.tar.gz -C /tmp
+          /tmp/gitleaks detect --source . --redact --config .gitleaks.toml --verbose

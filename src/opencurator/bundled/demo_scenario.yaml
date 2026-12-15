@@ -1,0 +1,35 @@
+mutations:
+  - item_id: at-1008
+    field: city
+    value: Cape Linden
+expect:
+  outcomes:
+    at-1008: stale_snapshot
+  min_written: 8
+  min_idempotent_skips: 1
+  reason_codes:
+    - stale_snapshot
+    - refund_conflict
+    - venue_mismatch
+    - evidence_benefit
+    - cancel_review
+  catalog:
+    - item_id: at-1008
+      field: city
+      equals: Cape Linden
+    - item_id: at-1008
+      field: summary
+      contains: Book on our website
+    - item_id: at-1001
+      field: summary
+      contains: "09:00"
+      not_contains: book on our website
+    - item_id: at-1004
+      field: summary
+      not_contains: Private transfer
+    - item_id: at-1005
+      field: cancellation_policy
+      contains: non-refundable
+    - item_id: at-1006
+      field: summary
+      contains: South Lagoon

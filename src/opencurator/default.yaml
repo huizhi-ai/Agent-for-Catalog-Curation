@@ -1,0 +1,26 @@
+pack: travel_ticket
+workspace: .opencurator
+language: en
+limits:
+  max_items_per_run: 50
+review:
+  required: true
+llm:
+  provider: mock
+  model: ""
+  api_url: ""
+  api_key_env: OPENCURATOR_LLM_API_KEY
+  timeout_sec: 30
+  temperature: 0
+adapters:
+  target_name: sample
+  source:
+    name: json
+    options:
+      path: examples/attractions.json
+  target:
+    name: json
+    options:
+      path: examples/attractions.json
+gates:
+  - rules

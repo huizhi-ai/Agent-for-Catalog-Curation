@@ -1,0 +1,26 @@
+site_name: OpenCurator
+site_description: Draft, review, and safely write catalog copy.
+repo_url: https://github.com/huizhi-ai/OpenCurator
+theme:
+  name: material
+  features:
+    - navigation.sections
+    - content.code.copy
+nav:
+  - Home: index.md
+  - Quickstart: quickstart.md
+  - Concepts: concepts.md
+  - Configuration: configuration.md
+  - Adapters: adapters.md
+  - Writing a rule pack: packs.md
+  - MCP: mcp.md
+  - Safety model: safety.md
+  - Architecture: architecture.md
+  - Releasing: releasing.md
+  - FAQ: faq.md
+markdown_extensions:
+  - admonition
+  - tables
+  - toc:
+      permalink: true
+strict: true

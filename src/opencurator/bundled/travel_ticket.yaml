@@ -1,0 +1,131 @@
+name: travel_ticket
+version: 1.0.0
+description: Generic attraction and day-ticket catalog copy.
+cancellation_field: cancellation_policy
+venue_fields:
+  - summary
+  - highlights
+  - inclusions
+  - exclusions
+toggles:
+  evidence: true
+  cancellation: true
+  venue: true
+  reseller_strip: true
+limits:
+  evidence_min_keep: 0.5
+  evidence_min_source_chars: 40
+fields:
+  - name: title
+    capability: write
+    instructions: Public title. Do not add a venue the source does not name.
+  - name: summary
+    capability: write
+    instructions: Short visit description. Keep times, counts, and conditions.
+  - name: highlights
+    capability: write
+    instructions: Notable parts of the visit. Do not add services.
+  - name: inclusions
+    capability: write
+    instructions: What the ticket includes.
+  - name: exclusions
+    capability: write
+    instructions: What the ticket does not include.
+  - name: cancellation_policy
+    capability: write
+    instructions: Cancellation terms. Do not change windows, percentages, or conditions.
+  - name: meeting_point
+    capability: write
+    instructions: Where the guest should arrive.
+  - name: duration
+    capability: write
+    instructions: How long the visit lasts.
+  - name: age_policy
+    capability: write
+    instructions: Who may enter, including ages.
+  - name: internal_note
+    capability: register_only
+    instructions: Operational note. Never publish it.
+  - name: price
+    capability: unsupported
+    instructions: Price is out of scope for this pack.
+prompts:
+  system: |
+    You edit public copy for attraction tickets and visits.
+    Change only the requested fields.
+    Keep every number, clock time, age, duration, and policy condition from the source.
+    Do not add benefits, transfers, meals, guides, venues, or fees that the source does not state.
+    Do not name a reseller, marketplace, or private booking channel.
+    Return a single JSON object whose keys are field names and whose values are strings.
+  user: |
+    Edit the catalog fields in the input. Return one JSON object and nothing else.
+    INPUT_JSON:
+    {payload}
+lexicon:
+  benefits:
+    - id: transfer
+      phrases:
+        - private transfer
+        - hotel pickup
+        - airport transfer
+        - shuttle
+    - id: skip_the_line
+      phrases:
+        - skip the line
+        - fast track
+        - priority entrance
+    - id: guide
+      phrases:
+        - guided tour
+        - live guide
+        - audio guide
+    - id: meal
+      phrases:
+        - meal included
+        - lunch included
+        - complimentary drink
+    - id: refund_guarantee
+      phrases:
+        - refund guarantee
+        - money-back guarantee
+  reseller_claims:
+    - book on our website for the best price.
+    - book on our website.
+  refund_no:
+    - non-refundable
+    - no refund
+    - cannot be refunded
+  refund_yes:
+    - full refund
+    - fully refundable
+  refund_conditions:
+    - hours before
+    - hour before
+    - within
+    - if the attraction closes
+    - severe weather
+    - no-show
+    - no show
+  cancel_markers:
+    - id: closure
+      phrases:
+        - attraction closes
+        - attraction closure
+    - id: severe_weather
+      phrases:
+        - severe weather
+    - id: no_show
+      phrases:
+        - no-show
+        - no show
+venues:
+  - name: Amber Coast Reserve
+    zones:
+      - name: North Jetty
+        aliases:
+          - north jetty
+          - jetty lookout
+      - name: South Lagoon
+        aliases:
+          - south lagoon
+          - lagoon boardwalk
