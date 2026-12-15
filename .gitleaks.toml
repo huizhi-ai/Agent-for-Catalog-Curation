@@ -1,0 +1,13 @@
+title = "OpenCurator"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Documentation placeholders and package metadata"
+paths = [
+  '''(^|/)\.git/''',
+]
+regexes = [
+  '''example\.com''',
+]

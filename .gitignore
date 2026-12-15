@@ -1,0 +1,33 @@
+# Internal snapshots and local uploads must never be committed.
+uploads/
+*.tar
+*.tar.gz
+
+# Demo and runtime state
+.opencurator/
+runs/
+register/
+
+# Python
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+dist/
+build/
+
+# Secrets and local env
+.env
+.env.*
+!.env.example
+
+# Editors
+.idea/
+.vscode/
+.DS_Store

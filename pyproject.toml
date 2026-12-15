@@ -1,0 +1,100 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "opencurator"
+version = "0.1.0"
+description = "Draft catalog copy, review it with a person, then write it back only if the target is still the snapshot you drafted from."
+readme = "README.md"
+requires-python = ">=3.10"
+license = "Apache-2.0"
+license-files = ["LICENSE"]
+authors = [{name = "OpenCurator Contributors"}]
+keywords = ["catalog", "curation", "llm", "human-in-the-loop"]
+classifiers = [
+  "Development Status :: 4 - Beta",
+  "Intended Audience :: Developers",
+  "Operating System :: OS Independent",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.10",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Typing :: Typed",
+]
+dependencies = ["PyYAML>=6.0.1"]
+
+[project.optional-dependencies]
+dev = [
+  "build>=1.2",
+  "hypothesis>=6.100",
+  "mypy==2.4.1",
+  "types-PyYAML==6.0.12.20261206",
+  "pip-audit>=2.7",
+  "pre-commit>=4",
+  "pytest>=8",
+  "pytest-cov>=5",
+  "ruff==0.17.7",
+]
+
+[project.scripts]
+opencurator = "opencurator.cli:main"
+
+[project.entry-points."opencurator.adapters"]
+json = "opencurator.adapters.json_catalog:JsonCatalog"
+csv = "opencurator.adapters.csv_catalog:CsvCatalog"
+
+[project.entry-points."opencurator.llm_providers"]
+mock = "opencurator.llm.mock:MockProvider"
+openai = "opencurator.llm.openai_compat:OpenAICompatibleProvider"
+
+[project.entry-points."opencurator.gates"]
+rules = "opencurator.rules.engine:RuleGate"
+
+[project.entry-points."opencurator.packs"]
+travel_ticket = "opencurator.packs:travel_ticket_path"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+opencurator = ["*.yaml", "bundled/*", "py.typed"]
+
+[tool.ruff]
+target-version = "py310"
+line-length = 100
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "B", "I", "UP", "N", "S", "SIM"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101", "S105", "S106"]
+
+[tool.ruff.format]
+quote-style = "double"
+indent-style = "space"
+docstring-code-format = false
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+addopts = "-q --cov=opencurator --cov-report=term-missing"
+
+[tool.coverage.run]
+source = ["opencurator"]
+omit = ["*/__main__.py"]
+
+[tool.coverage.report]
+fail_under = 85
+show_missing = true
+skip_empty = true
+
+[tool.mypy]
+python_version = "3.10"
+strict = true
+mypy_path = "src"
+packages = ["opencurator"]
+warn_unused_ignores = true
+warn_redundant_casts = true
+warn_unreachable = true
