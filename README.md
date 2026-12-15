@@ -1,6 +1,6 @@
 <div align="center">
 
-# ⚡ OpenCurator
+# ⚡ Agent for Catalog Curation
 
 **Safety-gated AI agent for product-catalog content curation: draft with an LLM, enforce deterministic YAML rules, approve word-level diffs in CLI/Web Review Studio/MCP, write only when the live snapshot is fresh, then verify via readback.**
 
