@@ -256,3 +256,5 @@ CI enforces `>= 90%` line coverage across Python 3.10–3.13 on Linux plus cross
 See [ROADMAP.md](ROADMAP.md) for planned adapter backends, signed releases, and documentation hosting.
 
 Licensed under [Apache-2.0](LICENSE) (see [NOTICE](NOTICE)).
+
+
