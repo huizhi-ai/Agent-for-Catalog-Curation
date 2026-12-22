@@ -30,7 +30,7 @@ dependencies = ["PyYAML>=6.0.1"]
 dev = [
   "build>=1.2",
   "hypothesis>=6.100",
-  "mypy==2.4.1",
+  "mypy==2.5.0",
   "types-PyYAML==6.0.12.20261206",
   "pip-audit>=2.7",
   "pre-commit>=4",
